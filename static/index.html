@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Agentic SQL Lens — Autonomous Schema Discovery, Tool Calling &amp; Live Execution Trace</title>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --panel: #111827;
+      --panel-2: #1a2234;
+      --border: #263248;
+      --text: #e5e7eb;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #818cf8;
+      --green: #34d399;
+      --amber: #fbbf24;
+      --red: #f87171;
+      --mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+      --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Top Header & Config Bar */
+    header {
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-badge {
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #0b0f19;
+      font-weight: 800;
+      font-size: 12px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      letter-spacing: 0.5px;
+    }
+
+    .brand h1 {
+      font-size: 16px;
+      font-weight: 600;
+    }
+
+    .config-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    select, input[type="text"], input[type="password"] {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      outline: none;
+    }
+
+    select:focus, input:focus {
+      border-color: var(--accent);
+    }
+
+    .demo-toggle {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .demo-toggle input { accent-color: var(--amber); cursor: pointer; }
+
+    .btn-ghost {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 6px 11px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+
+    .btn-ghost:hover {
+      border-color: var(--accent);
+      background: #212c42;
+    }
+
+    /* Main Split Layout */
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+      overflow: hidden;
+    }
+
+    @media (max-width: 960px) {
+      main { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+    }
+
+    /* Left Pane: Chat */
+    .chat-pane {
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid var(--border);
+      overflow: hidden;
+    }
+
+    .subbar {
+      padding: 9px 18px;
+      background: rgba(26, 34, 52, 0.55);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .msg {
+      max-width: 90%;
+      padding: 12px 15px;
+      border-radius: 10px;
+      font-size: 13.5px;
+      line-height: 1.55;
+    }
+
+    .msg.user {
+      align-self: flex-end;
+      background: linear-gradient(135deg, #1d4ed8, #3b82f6);
+      color: #fff;
+      border-bottom-right-radius: 2px;
+    }
+
+    .msg.assistant {
+      align-self: flex-start;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-bottom-left-radius: 2px;
+    }
+
+    .msg.error {
+      align-self: flex-start;
+      background: rgba(248, 113, 113, 0.12);
+      border: 1px solid rgba(248, 113, 113, 0.45);
+      color: #fecaca;
+    }
+
+    .msg table {
+      border-collapse: collapse;
+      width: 100%;
+      margin-top: 8px;
+      font-size: 12.5px;
+    }
+
+    .msg th, .msg td {
+      border: 1px solid var(--border);
+      padding: 6px 9px;
+      text-align: left;
+    }
+
+    .msg th {
+      background: var(--panel-2);
+      color: var(--accent);
+    }
+
+    .msg code {
+      font-family: var(--mono);
+      background: var(--bg);
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 12px;
+      color: var(--accent);
+    }
+
+    .samples {
+      padding: 10px 18px;
+      border-top: 1px solid var(--border);
+      background: rgba(17, 24, 39, 0.7);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+
+    .chip {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 12px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .chip:hover {
+      color: var(--text);
+      border-color: var(--accent);
+    }
+
+    .composer {
+      padding: 12px 18px;
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+      display: flex;
+      gap: 10px;
+    }
+
+    .composer input {
+      flex: 1;
+      padding: 10px 14px;
+      font-size: 13.5px;
+      border-radius: 8px;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #0b0f19;
+      border: none;
+      font-weight: 700;
+      padding: 0 18px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 13.5px;
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    /* Right Pane: Live Tool Call Inspector */
+    .inspector-pane {
+      display: flex;
+      flex-direction: column;
+      background: #0d1321;
+      overflow: hidden;
+    }
+
+    .trace-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .empty-state {
+      margin: auto;
+      text-align: center;
+      max-width: 400px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.6;
+    }
+
+    .flow-diagram {
+      margin-top: 14px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      text-align: left;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: #cbd5e1;
+    }
+
+    .trace-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    .trace-header {
+      background: var(--panel-2);
+      padding: 9px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+    }
+
+    .tool-badge {
+      font-family: var(--mono);
+      font-weight: 700;
+      color: var(--green);
+      background: rgba(52, 211, 153, 0.12);
+      border: 1px solid rgba(52, 211, 153, 0.3);
+      padding: 2px 8px;
+      border-radius: 5px;
+    }
+
+    .trace-meta {
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 11px;
+    }
+
+    .trace-body {
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .step-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--muted);
+      margin-bottom: 4px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    pre {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 9px 11px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: #cbd5e1;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    pre.sql-box {
+      color: #7dd3fc;
+      border-color: rgba(56, 189, 248, 0.35);
+    }
+
+    .result-table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+
+    .result-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11.5px;
+      font-family: var(--mono);
+    }
+
+    .result-table th, .result-table td {
+      padding: 5px 8px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+
+    .result-table th {
+      background: var(--bg);
+      color: var(--amber);
+    }
+
+    /* Modal for Schema & Tool Definitions */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.65);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+      padding: 20px;
+    }
+
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      max-width: 780px;
+      width: 100%;
+      max-height: 82vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .modal-header {
+      padding: 14px 18px;
+      background: var(--panel-2);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 600;
+    }
+
+    .modal-body {
+      padding: 18px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="brand">
+      <span class="brand-badge">AGENTIC SQL</span>
+      <h1>Agentic SQL Lens</h1>
+    </div>
+
+    <div class="config-bar">
+      <select id="providerPreset" title="Provider Preset">
+        <option value="groq">Groq (Free Tier)</option>
+        <option value="gemini">Google Gemini (Free Tier)</option>
+        <option value="openai">OpenAI</option>
+        <option value="openrouter">OpenRouter (Free Models)</option>
+        <option value="custom">Custom Base URL</option>
+      </select>
+      <input type="text" id="baseUrl" placeholder="Base URL" style="width: 225px;" value="https://api.groq.com/openai/v1" />
+      <input type="text" id="modelName" placeholder="Model" style="width: 175px;" value="openai/gpt-oss-120b" />
+      <input type="password" id="apiKey" placeholder="API Key (or set in .env)" style="width: 185px;" />
+      <label class="demo-toggle" title="Run simulated LLM tool calls against the real SQLite database without an API key">
+        <input type="checkbox" id="demoMode" />
+        <span>Demo Mode</span>
+      </label>
+      <button class="btn-ghost" onclick="openModal('schemaModal')">DB Schema</button>
+      <button class="btn-ghost" onclick="openModal('toolsModal')">Tool JSON</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Left Pane: Chat -->
+    <section class="chat-pane">
+      <div class="subbar">
+        <span>Ask questions in plain English about <strong>store.db</strong> (SQLite)</span>
+        <span id="statusIndicator">Ready</span>
+      </div>
+
+      <div class="messages" id="messages">
+        <div class="msg assistant">
+          Welcome! Ask any question about our e-commerce database (<code>customers</code>, <code>products</code>, <code>orders</code>, <code>order_items</code>).<br><br>
+          Watch the <strong>Live Tool-Call Inspector</strong> on the right to see every step:
+          <code>LLM tool_calls JSON</code> &rarr; <code>Python SQLite execution</code> &rarr; <code>Final Answer</code>.
+        </div>
+      </div>
+
+      <div class="samples">
+        <button class="chip" onclick="useSample('Who are our top customers by completed order spend?')">Top customers by spend</button>
+        <button class="chip" onclick="useSample('Which products generate the most revenue and what is their current stock?')">Top products &amp; stock</button>
+        <button class="chip" onclick="useSample('List all pending and refunded orders with customer name and country.')">Pending &amp; refunded orders</button>
+        <button class="chip" onclick="useSample('Which Enterprise tier customers from India placed orders in 2026?')">Enterprise customers in India</button>
+      </div>
+
+      <form class="composer" onsubmit="sendMessage(event)">
+        <input type="text" id="userInput" placeholder="e.g. Which product category has the highest total revenue?" autocomplete="off" />
+        <button type="submit" class="btn-primary" id="sendBtn">Ask Agent</button>
+      </form>
+    </section>
+
+    <!-- Right Pane: Live Tool-Call Inspector -->
+    <section class="inspector-pane">
+      <div class="subbar">
+        <span><strong>Live Tool-Call Inspector</strong> (OpenAI Function Calling Protocol)</span>
+        <span id="traceCount">0 tool calls</span>
+      </div>
+
+      <div class="trace-list" id="traceList">
+        <div class="empty-state">
+          <strong>No tool calls executed yet.</strong>
+          <p style="margin-top:6px;">Send a question on the left to inspect the exact JSON payloads exchanged between your app and the LLM.</p>
+          <div class="flow-diagram">
+1. App sends prompt + OPENAI_TOOLS schema
+2. LLM returns tool_calls: [{ name, arguments }]
+3. Python runs read-only SQL on store.db
+4. App returns role="tool" JSON -> LLM answers</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- DB Schema Modal -->
+  <div class="modal-backdrop" id="schemaModal" onclick="if(event.target===this)closeModal('schemaModal')">
+    <div class="modal">
+      <div class="modal-header">
+        <span>SQLite Database Schema (store.db)</span>
+        <button class="btn-ghost" onclick="closeModal('schemaModal')">Close</button>
+      </div>
+      <div class="modal-body" id="schemaContent">Loading schema...</div>
+    </div>
+  </div>
+
+  <!-- Registered Tools Modal -->
+  <div class="modal-backdrop" id="toolsModal" onclick="if(event.target===this)closeModal('toolsModal')">
+    <div class="modal">
+      <div class="modal-header">
+        <span>OPENAI_TOOLS Schema (Sent to LLM in `tools=[...]`)</span>
+        <button class="btn-ghost" onclick="closeModal('toolsModal')">Close</button>
+      </div>
+      <div class="modal-body">
+        <p style="color:var(--muted);">This JSON schema tells the OpenAI model what functions exist and what arguments they accept:</p>
+        <pre id="toolsJsonContent">Loading...</pre>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const history = [];
+    const PRESETS = {
+      groq: { url: "https://api.groq.com/openai/v1", model: "openai/gpt-oss-120b" },
+      gemini: { url: "https://generativelanguage.googleapis.com/v1beta/openai/", model: "gemini-2.5-flash" },
+      openai: { url: "https://api.openai.com/v1", model: "gpt-4o-mini" },
+      openrouter: { url: "https://openrouter.ai/api/v1", model: "google/gemini-2.0-flash-exp:free" },
+    };
+
+    document.getElementById("providerPreset").addEventListener("change", (e) => {
+      const p = PRESETS[e.target.value];
+      if (p) {
+        document.getElementById("baseUrl").value = p.url;
+        document.getElementById("modelName").value = p.model;
+      }
+    });
+
+    async function init() {
+      try {
+        const res = await fetch("/api/config");
+        const cfg = await res.json();
+        document.getElementById("baseUrl").value = cfg.default_base_url;
+        document.getElementById("modelName").value = cfg.default_model;
+        const matchedPreset = Object.entries(PRESETS).find(([, p]) => p.url === cfg.default_base_url);
+        document.getElementById("providerPreset").value = matchedPreset ? matchedPreset[0] : "custom";
+        document.getElementById("toolsJsonContent").textContent = JSON.stringify(cfg.tools, null, 2);
+
+        if (cfg.has_env_key) {
+          document.getElementById("apiKey").placeholder = "Loaded from .env ✓";
+          document.getElementById("demoMode").checked = false;
+        } else {
+          // Enable Demo Mode by default if no key in .env yet so first click works out of the box!
+          document.getElementById("demoMode").checked = true;
+        }
+        // Auto-turn off Demo Mode as soon as user pastes an API key
+        document.getElementById("apiKey").addEventListener("input", (e) => {
+          if (e.target.value.trim().length > 5) {
+            document.getElementById("demoMode").checked = false;
+          }
+        });
+      } catch (err) {
+        console.error(err);
+      }
+
+      try {
+        const sRes = await fetch("/api/schema");
+        const sData = await sRes.json();
+        document.getElementById("schemaContent").innerHTML = sData.tables.map(t => `
+          <div style="border:1px solid var(--border); border-radius:8px; padding:12px;">
+            <div style="display:flex; justify-content:space-between; margin-bottom:8px;">
+              <strong style="color:var(--accent); font-family:var(--mono);">${escapeHtml(t.table)}</strong>
+              <span style="color:var(--muted); font-size:12px;">${t.row_count} rows</span>
+            </div>
+            <pre>${t.columns.map(c => `${c.name} (${c.type})${c.primary_key ? ' PRIMARY KEY' : ''}`).join('\n')}</pre>
+          </div>
+        `).join("");
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    function openModal(id) { document.getElementById(id).classList.add("open"); }
+    function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+
+    function useSample(text) {
+      document.getElementById("userInput").value = text;
+      document.getElementById("userInput").focus();
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    function renderMarkdown(md) {
+      const lines = escapeHtml(md).split("\n");
+      let html = "";
+      let inTable = false;
+      let isHeaderRow = false;
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i].trim();
+        if (line.startsWith("|") && line.endsWith("|")) {
+          if (/^\|[\s\-:|]+\|$/.test(line)) continue; // separator row
+          if (!inTable) {
+            html += "<table>";
+            inTable = true;
+            isHeaderRow = true;
+          }
+          const cells = line.slice(1, -1).split("|").map(c => formatInline(c.trim()));
+          const tag = isHeaderRow ? "th" : "td";
+          html += "<tr>" + cells.map(c => `<${tag}>${c}</${tag}>`).join("") + "</tr>";
+          isHeaderRow = false;
+        } else {
+          if (inTable) { html += "</table>"; inTable = false; }
+          if (line === "") {
+            html += "<br>";
+          } else if (line.startsWith("- ") || line.startsWith("* ")) {
+            html += `<div style="margin-left:14px;">&bull; ${formatInline(line.slice(2))}</div>`;
+          } else {
+            html += `<div>${formatInline(line)}</div>`;
+          }
+        }
+      }
+      if (inTable) html += "</table>";
+      return html;
+    }
+
+    function formatInline(text) {
+      return text
+        .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+        .replace(/\*(.+?)\*/g, "<em>$1</em>")
+        .replace(/`([^`]+)`/g, "<code>$1</code>");
+    }
+
+    function appendMessage(role, content, isMarkdown = false) {
+      const wrap = document.getElementById("messages");
+      const div = document.createElement("div");
+      div.className = `msg ${role}`;
+      div.innerHTML = isMarkdown ? renderMarkdown(content) : escapeHtml(content);
+      wrap.appendChild(div);
+      wrap.scrollTop = wrap.scrollHeight;
+    }
+
+    function renderTrace(trace) {
+      const list = document.getElementById("traceList");
+      document.getElementById("traceCount").textContent = `${trace.length} tool call${trace.length === 1 ? "" : "s"}`;
+
+      if (!trace.length) {
+        list.innerHTML = `<div class="empty-state">No tool calls were invoked for this turn.</div>`;
+        return;
+      }
+
+      list.innerHTML = trace.map((step, idx) => {
+        const isSql = step.tool_name === "run_sql_query" && step.arguments && step.arguments.query;
+        const rows = step.tool_output && Array.isArray(step.tool_output.rows) ? step.tool_output.rows : null;
+
+        let resultView = `<pre>${escapeHtml(JSON.stringify(step.tool_output, null, 2))}</pre>`;
+        if (rows && rows.length > 0) {
+          const cols = Object.keys(rows[0]);
+          resultView = `
+            <div class="result-table-wrap">
+              <table class="result-table">
+                <thead><tr>${cols.map(c => `<th>${escapeHtml(c)}</th>`).join("")}</tr></thead>
+                <tbody>
+                  ${rows.map(r => `<tr>${cols.map(c => `<td>${escapeHtml(r[c])}</td>`).join("")}</tr>`).join("")}
+                </tbody>
+              </table>
+            </div>
+          `;
+        }
+
+        return `
+          <div class="trace-card">
+            <div class="trace-header">
+              <div>
+                <span style="color:var(--muted); margin-right:6px;">#${idx + 1}</span>
+                <span class="tool-badge">${escapeHtml(step.tool_name)}()</span>
+              </div>
+              <span class="trace-meta">id: ${escapeHtml(step.tool_call_id)} | SQL: ${step.exec_latency_ms}ms${step.llm_latency_ms ? ` | LLM: ${step.llm_latency_ms}ms` : ""}</span>
+            </div>
+            <div class="trace-body">
+              <div>
+                <div class="step-label">
+                  <span>1. Model Requested Tool Call (assistant.tool_calls)</span>
+                </div>
+                ${isSql ? `<pre class="sql-box">${escapeHtml(step.arguments.query)}</pre>` : `<pre>${escapeHtml(JSON.stringify(step.raw_llm_request, null, 2))}</pre>`}
+              </div>
+              <div>
+                <div class="step-label">
+                  <span>2. Python Host Executed Tool &rarr; Returned (role="tool")</span>
+                  ${rows ? `<span>${rows.length} row(s)</span>` : ""}
+                </div>
+                ${resultView}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function sendMessage(e) {
+      e.preventDefault();
+      const input = document.getElementById("userInput");
+      const text = input.value.trim();
+      if (!text) return;
+
+      input.value = "";
+      appendMessage("user", text);
+
+      const sendBtn = document.getElementById("sendBtn");
+      const status = document.getElementById("statusIndicator");
+      sendBtn.disabled = true;
+      status.textContent = "Running tool-calling loop...";
+
+      try {
+        const res = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            message: text,
+            history: history.slice(-6),
+            api_key: document.getElementById("apiKey").value.trim() || null,
+            base_url: document.getElementById("baseUrl").value.trim() || null,
+            model: document.getElementById("modelName").value.trim() || null,
+            demo_mode: document.getElementById("demoMode").checked,
+          }),
+        });
+
+        const data = await res.json();
+        if (!res.ok || data.error) {
+          appendMessage("error", data.error || "Request failed.");
+        } else {
+          renderTrace(data.trace || []);
+          appendMessage("assistant", data.answer, true);
+          history.push({ role: "user", content: text });
+          history.push({ role: "assistant", content: data.answer });
+        }
+      } catch (err) {
+        appendMessage("error", "Network error: " + err.message);
+      } finally {
+        sendBtn.disabled = false;
+        status.textContent = "Ready";
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>
